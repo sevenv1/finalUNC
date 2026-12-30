@@ -1,6 +1,6 @@
 "use strict";
 
-// The format is written by src/Core/ShareLink.luau.
+// The format is written by src/Report/ShareLink.luau.
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 const STATES = ["NotRun", "Passed", "Failed", "Skipped"];
 const STATUSES = ["Working", "Partial", "Broken", "Missing", "Skipped"];
@@ -74,7 +74,10 @@ function readFunctions(bits, names) {
   return found;
 }
 
-// The same rules as Report.Summarize in src/Core/Report.luau.
+// The same rules as Scores.Summarize in src/Report/Scores.luau. Links from before version 1.1 have the tiers Extended and Optional.
+const SCORED = ["Standard", "Extended"];
+const isExtra = (f) => f.tier === "Extra" || f.tier === "Optional";
+
 function creditOf(f) {
   const coreRan = f.cases.some((c) => c.core && (c.state === "Passed" || c.state === "Failed"));
   return f.status === "Broken" || !coreRan ? 0 : f.passed / (f.passed + f.failed);
@@ -86,8 +89,13 @@ function scoreOf(functions, tiers) {
   return possible ? `${Math.floor((earned / possible) * 1000 + 1e-6) / 10}%` : "-";
 }
 
+function lenientScoreOf(functions) {
+  const counted = functions.filter((f) => SCORED.includes(f.tier) && (creditOf(f) > 0 || f.status === "Broken" || f.status === "Missing"));
+  return counted.length ? `${Math.floor((counted.filter((f) => creditOf(f) > 0).length / counted.length) * 1000 + 1e-6) / 10}%` : "-";
+}
+
 function shownStatus(f) {
-  return f.status === "Missing" && f.tier === "Optional" ? "Skipped" : f.status;
+  return f.status === "Missing" && isExtra(f) ? "Skipped" : f.status;
 }
 
 const RANKS = { Broken: 0, Partial: 1, Missing: 2, Skipped: 3, Working: 4 };
@@ -104,7 +112,7 @@ async function fillBody(body, f) {
   if (known.p) body.append(make("p", "purpose", `${known.p}.`));
   if (known.s) body.append(make("code", "signature", known.s));
   if (f.status === "Missing") {
-    const reason = f.tier === "Optional" ? "Optional, and this executor does not have it. That does not change the score." : "This executor does not have this function.";
+    const reason = isExtra(f) ? "An extra, and this executor does not have it. That does not change the score." : "This executor does not have this function.";
     body.append(make("p", "", reason));
   }
   const order = { Failed: 0, NotRun: 1, Skipped: 2, Passed: 3 };
@@ -149,22 +157,22 @@ function functionRow(f) {
 }
 
 function show(names, facts, functions) {
-  const [executor, version, test, roblox, date, seconds] = facts;
+  const [executor, version, test, roblox, date, seconds, mode = "strict"] = facts;
   const counts = Object.fromEntries(STATUSES.map((s) => [s, functions.filter((f) => shownStatus(f) === s).length]));
   const sum = (key) => functions.reduce((total, f) => total + f[key], 0);
-  const optional = functions.filter((f) => f.tier === "Optional" && (creditOf(f) > 0 || f.status === "Broken"));
+  const extras = functions.filter((f) => isExtra(f) && (creditOf(f) > 0 || f.status === "Broken"));
   const problems = counts.Broken + counts.Partial + counts.Missing;
   let filter = problems ? "Problems" : "All";
 
-  document.title = `${executor}: ${scoreOf(functions, ["Standard", "Extended"])} on finalUNC`;
+  document.title = `${executor}: ${scoreOf(functions, SCORED)} on finalUNC`;
   $("executor").textContent = `${executor} ${version}`.trim();
   $("about").textContent = `finalUNC ${test}, Roblox ${roblox}, ${date}`;
-  $("score").textContent = scoreOf(functions, ["Standard", "Extended"]);
+  $("score").textContent = scoreOf(functions, SCORED);
+  $("mode").textContent = mode;
   $("facts").replaceChildren(...[
-    ["Standard", scoreOf(functions, ["Standard"])],
-    ["Extended", scoreOf(functions, ["Extended"])],
+    ["Lenient", lenientScoreOf(functions)],
     ["Security", scoreOf(functions, ["Security"])],
-    ["Optional", optional.length ? `${optional.filter((f) => f.status === "Working").length}/${optional.length}` : "-"],
+    ["Extras", extras.length ? `${extras.filter((f) => f.status === "Working").length}/${extras.length}` : "-"],
     ["Checks", `${sum("passed")}/${sum("passed") + sum("failed")}`],
     ["Time", `${seconds} s`],
   ].map(([label, value]) => {
@@ -178,8 +186,10 @@ function show(names, facts, functions) {
     piece.style.background = "var(--tone)";
     return piece;
   }));
-  $("partial").hidden = functions.length === names.functions.length;
-  $("partial").textContent = `This run tested ${functions.length} of ${names.functions.length} functions, so the score is only for those.`;
+  const standard = names.functions.filter(([, , tier]) => SCORED.includes(tier)).length;
+  const tested = functions.filter((f) => SCORED.includes(f.tier)).length;
+  $("partial").hidden = tested === standard;
+  $("partial").textContent = `This run tested ${tested} of ${standard} standard functions, so the score is only for those.`;
 
   const matches = (f) => {
     const status = shownStatus(f);
