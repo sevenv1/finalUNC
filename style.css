@@ -64,5 +64,5 @@ input { padding: 8px 12px; width: 100%; }
 svg { flex: none; }
 .Working, .Passed { --tone: var(--working); } .Partial { --tone: var(--partial); } .Broken, .Failed { --tone: var(--broken); }
 .Missing, .NotRun { --tone: var(--missing); } .Skipped { --tone: var(--skipped); }
-@media (max-width: 560px) { .score strong { font-size: 40px; } h1 { font-size: 24px; } nav { gap: 14px; font-size: 15px; } }
+@media (max-width: 560px) { .score strong { font-size: 40px; } h1 { font-size: 24px; } nav { gap: 14px; font-size: 15px; } #facts { flex-wrap: nowrap; justify-content: space-between; gap: 8px; } #facts dt { font-size: 13px; } #facts dd { font-size: 15px; white-space: nowrap; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
