@@ -1,13 +1,12 @@
-"use strict";
-
 // Reads the result that is inside a link. src/Report/ShareLink.luau and src/Report/Packer.luau write it.
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 const CODES = ["Working", "Missing", "Skipped", "Absent", "Partial", "Broken"];
 const KINDS = ["Lower", "Digit", "Dot", "End", "Upper", "Other"];
 const CUT_OFF = "This link is not complete. Copy all of it.";
 
-function valueOf(letters) {
-  return [...letters].reduce((total, letter) => total * 64 + ALPHABET.indexOf(letter), 0);
+// The first three letters are the number of the names file
+export function numberOf(text) {
+  return [...text.slice(0, 3)].reduce((total, letter) => total * 64 + ALPHABET.indexOf(letter), 0);
 }
 
 // The other side of the range coder in Packer.luau, step by step.
@@ -104,7 +103,7 @@ function readChecks(from, code, levels, checks, classes, lenient) {
   return cases.map((c) => ({ ...c, state: c.state ?? rest }));
 }
 
-function unpack(text, names) {
+export function unpack(text, names) {
   const from = new Unpacker(text), absent = { true: false, false: false }, functions = [];
   const executor = from.text(), version = from.text(), release = from.number(4096);
   const date = new Date(Date.UTC(2026 + from.number(64), from.number(12), 1 + from.number(31)));
@@ -166,10 +165,10 @@ async function namesOf(number) {
   return answer.json();
 }
 
-async function readLink(hash) {
+export async function readLink(hash) {
   const text = hash.replace(/^#/, "");
   const [, number, facts, bits] = text.match(/^1\.([0-9a-f]{8})\.([\w-]*)\.([\w-]+)$/) || [];
   if (!number && !/^[\w-]{8,}$/.test(text)) throw new Error(CUT_OFF);
-  const names = await namesOf(number || valueOf(text.slice(0, 3)));
+  const names = await namesOf(number || numberOf(text));
   return { names, result: number ? unpackOld(facts, bits, names) : unpack(text.slice(3), names) };
 }

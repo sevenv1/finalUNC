@@ -1,4 +1,5 @@
-"use strict";
+import { readLink } from "./unpack.js";
+import { SCORED, creditOf, isExtra, lenientScoreOf, scoreOf } from "./score.js";
 
 const STATUSES = ["Working", "Partial", "Broken", "Missing", "Skipped"];
 const PAGES = "https://github.com/sevenv1/finalUNC/blob/main/";
@@ -14,6 +15,7 @@ const SHAPES = {
 Object.assign(SHAPES, { Passed: SHAPES.Working, Failed: SHAPES.Broken, NotRun: SHAPES.Missing });
 
 const $ = (id) => document.getElementById(id);
+const NOTE = $("note").textContent;
 
 function make(tag, className, text) {
   const element = document.createElement(tag);
@@ -36,26 +38,6 @@ function icon(state) {
   path.setAttribute("fill-rule", "evenodd");
   svg.append(path);
   return svg;
-}
-
-// The same rules as Scores.Summarize in src/Report/Scores.luau. Links from before version 1.1 have the tiers Extended and Optional.
-const SCORED = ["Standard", "Extended"];
-const isExtra = (f) => f.tier === "Extra" || f.tier === "Optional";
-
-function creditOf(f) {
-  const coreRan = f.cases.some((c) => c.core && (c.state === "Passed" || c.state === "Failed"));
-  return f.status === "Broken" || !coreRan ? 0 : f.passed / (f.passed + f.failed);
-}
-
-function scoreOf(functions, tiers) {
-  const counted = functions.filter((f) => tiers.includes(f.tier) && (creditOf(f) > 0 || f.status === "Broken" || f.status === "Missing"));
-  const earned = counted.reduce((total, f) => total + creditOf(f), 0), possible = counted.length;
-  return possible ? `${Math.floor((earned / possible) * 1000 + 1e-6) / 10}%` : "-";
-}
-
-function lenientScoreOf(functions) {
-  const counted = functions.filter((f) => SCORED.includes(f.tier) && (creditOf(f) > 0 || f.status === "Broken" || f.status === "Missing"));
-  return counted.length ? `${Math.floor((counted.filter((f) => creditOf(f) > 0).length / counted.length) * 1000 + 1e-6) / 10}%` : "-";
 }
 
 function shownStatus(f) {
@@ -110,7 +92,7 @@ function functionRow(f) {
   const row = make("details", "function");
   const head = make("summary");
   const ran = f.passed + f.failed;
-  head.append(icon(shownStatus(f)), make("span", "name", f.name), make("span", "tier", f.tier), make("span", "count", ran ? `${f.passed}/${ran}` : shownStatus(f)));
+  head.append(icon(shownStatus(f)), make("span", "name", f.name), make("span", "tier", f.tier), ...(f.isProven ? [make("span", "proven", "Proven")] : []), make("span", "count", ran ? `${f.passed}/${ran}` : shownStatus(f)));
   row.append(head);
   row.addEventListener("toggle", () => {
     if (!row.open || row.children.length > 1) return;
@@ -137,6 +119,16 @@ function drawBar(bar, list, counts) {
     item.append(icon(s), `${counts[s]} ${s.toLowerCase()}`);
     return item;
   }));
+}
+
+// A result from server/worker.js. The page then has the packed result and what the lobby server saw
+function showVerified({ seen, saved }, functions) {
+  const proven = new Set(JSON.parse(seen));
+  for (const f of functions) f.isProven = proven.has(f.name);
+  const day = new Date(saved * 1000).toLocaleDateString("en", { year: "numeric", month: "long", day: "numeric" });
+  $("verified").hidden = false;
+  $("verified").replaceChildren(icon("Working"), `Verified in the lobby on ${day}`);
+  $("note").textContent = `The lobby server saved this, not the player, so nobody can edit it. It watched ${proven.size} of these functions work, and they are marked Proven. The rest and the name of the executor are what the script reported.`;
 }
 
 function show(names, result) {
@@ -213,13 +205,17 @@ async function showExample() {
 }
 
 async function open() {
-  const hasLink = location.hash.length > 1;
+  const saved = document.documentElement.dataset, isSaved = Boolean(saved.result) && location.hash.length < 2;
+  const hasLink = isSaved || location.hash.length > 1;
   $("start").hidden = hasLink;
   $("result").hidden = true;
-  $("problem").textContent = "";
+  $("problem").textContent = (!hasLink && saved.missing) || "";
+  $("verified").hidden = true;
+  $("note").textContent = NOTE;
   try {
     if (hasLink) {
-      const { names, result } = await readLink(location.hash);
+      const { names, result } = await readLink(isSaved ? saved.result : location.hash);
+      if (isSaved) showVerified(saved, result.functions);
       show(names, result);
       $("result").hidden = false;
       scrollTo(0, 0);
@@ -243,8 +239,9 @@ function copies(button, read) {
 }
 
 $("paste").addEventListener("input", (event) => {
-  const at = event.target.value.indexOf("#");
-  if (at >= 0) location.hash = event.target.value.slice(at).trim();
+  const text = event.target.value.trim(), at = text.indexOf("#");
+  if (at >= 0) location.hash = text.slice(at);
+  else if (/^https:\/\/finalunc\.sevenv1\.workers\.dev\/\w{7}$/.test(text)) location.href = text;
 });
 copies($("copy-run"), () => $("run").textContent);
 copies($("copy-link"), () => location.href);

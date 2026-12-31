@@ -51,6 +51,7 @@
     <div>
       <h1 id="executor"></h1>
       <p id="about"></p>
+      <p id="verified" hidden></p>
     </div>
     <p class="score"><strong id="score"></strong><span id="mode"></span></p>
   </div>
@@ -76,15 +77,14 @@
       <img src="avatar.svg" alt="" width="36" height="36">
       <div>
         <p class="who">finalUNC</p>
-        <p class="bubble">Heads up: finalUNC is open source, so anyone can make a link like this by hand. If a score matters to you, ask for the full report or run the test yourself.</p>
+        <p id="note" class="bubble">Heads up: finalUNC is open source, so anyone can make a link like this by hand. If a score matters to you, ask for a verified link or run the test yourself.</p>
         <a href="https://github.com/sevenv1/finalUNC/blob/main/Documentation/Guide.md#how-the-score-works">How the score works</a>
       </div>
     </aside>
   </div>
 </main>
 
-<noscript><p>This page needs JavaScript, because the result is in the link and not on a server.</p></noscript>
-<script src="unpack.js" defer></script>
-<script src="app.js" defer></script>
+<noscript><p>This page needs JavaScript.</p></noscript>
+<script src="app.js" type="module"></script>
 </body>
 </html>
