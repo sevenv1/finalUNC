@@ -1,10 +1,9 @@
 "use strict";
 
-// The format is written by src/Report/ShareLink.luau.
-const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-const STATES = ["NotRun", "Passed", "Failed", "Skipped"];
 const STATUSES = ["Working", "Partial", "Broken", "Missing", "Skipped"];
 const PAGES = "https://github.com/sevenv1/finalUNC/blob/main/";
+// A result of a test executor with a few broken functions. Its names file stays in data/, so this link keeps working
+const EXAMPLE = "#RGLD5_p0TK4o9wthILOtT310FA-RjWXhyulpTimug6rDD70sPuXdutFwst56DK9RZZlInv-SVSYL23nzXEYPpN20lxaf7OgMA18NKw";
 const SHAPES = {
   Working: "M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm3.3 5.2-4 4.1a.8.8 0 0 1-1.1 0L4.6 8.6a.8.8 0 1 1 1.1-1.1l1.1 1 3.4-3.4a.8.8 0 0 1 1.1 1.1Z",
   Partial: "M8 1.5a1 1 0 0 1 .9.5l6 10.8a1 1 0 0 1-.9 1.5H2a1 1 0 0 1-.9-1.5L7.1 2a1 1 0 0 1 .9-.5Zm0 4a.8.8 0 0 0-.8.8v3a.8.8 0 0 0 1.6 0v-3A.8.8 0 0 0 8 5.500Zm0 5.200a.9.9 0 1 0 0 1.800.9.9 0 0 0 0-1.800Z",
@@ -39,41 +38,6 @@ function icon(state) {
   return svg;
 }
 
-function reader(text) {
-  let at = 0;
-  return (bits) => {
-    let value = 0;
-    for (let i = 0; i < bits; i++, at++) {
-      const letter = ALPHABET.indexOf(text[Math.floor(at / 6)]);
-      if (letter < 0) throw new Error("The link is cut off. Copy all of it.");
-      value = value * 2 + ((letter >> (5 - (at % 6))) & 1);
-    }
-    return value;
-  };
-}
-
-function decodeText(text) {
-  const read = reader(text);
-  const bytes = Uint8Array.from({ length: Math.floor((text.length * 6) / 8) }, () => read(8));
-  return new TextDecoder().decode(bytes);
-}
-
-function readFunctions(bits, names) {
-  const read = reader(bits);
-  const found = [];
-  for (const [name, category, tier, levels, checks] of names.functions) {
-    const code = read(3);
-    if (code === 0) continue;
-    const all = [null, "Passed", "Skipped", "NotRun"][code];
-    const cases = checks.map((check, i) => ({ name: check, core: levels[i] === "C", state: all || STATES[read(2)] }));
-    const status = code < 4 ? ["", "Working", "Skipped", "Missing"][code] : ["Working", "Partial", "Broken", "Skipped"][code - 4];
-    const passed = cases.filter((c) => c.state === "Passed").length;
-    const failed = cases.filter((c) => c.state === "Failed").length;
-    found.push({ name, category, tier, status, cases, passed, failed });
-  }
-  return found;
-}
-
 // The same rules as Scores.Summarize in src/Report/Scores.luau. Links from before version 1.1 have the tiers Extended and Optional.
 const SCORED = ["Standard", "Extended"];
 const isExtra = (f) => f.tier === "Extra" || f.tier === "Optional";
@@ -99,6 +63,7 @@ function shownStatus(f) {
 }
 
 const RANKS = { Broken: 0, Partial: 1, Missing: 2, Skipped: 3, Working: 4 };
+const isProblem = (f) => RANKS[shownStatus(f)] < 3;
 
 let texts = null;
 
@@ -156,58 +121,78 @@ function functionRow(f) {
   return row;
 }
 
-function show(names, facts, functions) {
-  const [executor, version, test, roblox, date, seconds, mode = "strict"] = facts;
-  const counts = Object.fromEntries(STATUSES.map((s) => [s, functions.filter((f) => shownStatus(f) === s).length]));
+function countStatuses(functions) {
+  return Object.fromEntries(STATUSES.map((s) => [s, functions.filter((f) => shownStatus(f) === s).length]));
+}
+
+function drawBar(bar, list, counts) {
+  const used = STATUSES.filter((s) => counts[s]);
+  bar.replaceChildren(...used.map((s) => {
+    const piece = make("i", s);
+    piece.style.flexGrow = counts[s];
+    return piece;
+  }));
+  list.replaceChildren(...used.map((s) => {
+    const item = make("span");
+    item.append(icon(s), `${counts[s]} ${s.toLowerCase()}`);
+    return item;
+  }));
+}
+
+function show(names, result) {
+  const { functions } = result;
+  const counts = countStatuses(functions);
   const sum = (key) => functions.reduce((total, f) => total + f[key], 0);
   const extras = functions.filter((f) => isExtra(f) && (creditOf(f) > 0 || f.status === "Broken"));
-  const problems = counts.Broken + counts.Partial + counts.Missing;
+  const problems = functions.filter(isProblem).length;
+  const score = scoreOf(functions, SCORED);
   let filter = problems ? "Problems" : "All";
 
-  document.title = `${executor}: ${scoreOf(functions, SCORED)} on finalUNC`;
-  $("executor").textContent = `${executor} ${version}`.trim();
-  $("about").textContent = `finalUNC ${test}, Roblox ${roblox}, ${date}`;
-  $("score").textContent = scoreOf(functions, SCORED);
-  $("mode").textContent = mode;
+  document.title = `${result.executor}: ${score} on finalUNC`;
+  $("executor").textContent = result.executor;
+  $("about").textContent = [result.version && `Version ${result.version}`, result.roblox && `Roblox ${result.roblox}`, `finalUNC ${result.test}`,
+    result.date.toLocaleDateString("en", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })].filter(Boolean).join(", ");
+  $("score").textContent = score;
+  $("mode").textContent = result.lenient ? "lenient" : "strict";
+  drawBar($("bar"), $("counts"), counts);
   $("facts").replaceChildren(...[
     ["Lenient", lenientScoreOf(functions)],
     ["Security", scoreOf(functions, ["Security"])],
     ["Extras", extras.length ? `${extras.filter((f) => f.status === "Working").length}/${extras.length}` : "-"],
     ["Checks", `${sum("passed")}/${sum("passed") + sum("failed")}`],
-    ["Time", `${seconds} s`],
+    ["Time", `${result.seconds} s`],
   ].map(([label, value]) => {
     const fact = make("div");
     fact.append(make("dt", "", label), make("dd", "", value));
     return fact;
   }));
-  $("bar").replaceChildren(...STATUSES.filter((s) => counts[s]).map((s) => {
-    const piece = make("i", s);
-    piece.style.flexGrow = counts[s];
-    piece.style.background = "var(--tone)";
-    return piece;
-  }));
+
   const standard = names.functions.filter(([, , tier]) => SCORED.includes(tier)).length;
   const tested = functions.filter((f) => SCORED.includes(f.tier)).length;
   $("partial").hidden = tested === standard;
   $("partial").textContent = `This run tested ${tested} of ${standard} standard functions, so the score is only for those.`;
 
   const matches = (f) => {
-    const status = shownStatus(f);
-    const fits = filter === "All" || filter === status || (filter === "Problems" && RANKS[status] < 3);
+    const fits = filter === "All" || filter === shownStatus(f) || (filter === "Problems" && isProblem(f));
     return fits && f.name.toLowerCase().includes($("search").value.trim().toLowerCase());
   };
   const paint = () => {
     for (const button of $("filters").children) button.setAttribute("aria-pressed", String(button.dataset.filter === filter));
     const parts = [];
     for (const category of names.categories) {
-      const own = functions.filter((f) => f.category === category && matches(f)).sort((a, b) => RANKS[shownStatus(a)] - RANKS[shownStatus(b)]);
-      if (own.length) parts.push(make("h2", "", category), ...own.map(functionRow));
+      const all = functions.filter((f) => f.category === category);
+      const own = all.filter(matches).sort((a, b) => RANKS[shownStatus(a)] - RANKS[shownStatus(b)]);
+      if (!own.length) continue;
+      const head = make("h2", "", category);
+      head.append(make("span", "", `${all.filter((f) => f.status === "Working").length} of ${all.length} work`));
+      parts.push(head, ...own.map(functionRow));
     }
-    $("list").replaceChildren(...(parts.length ? parts : [make("p", "note", "No function fits.")]));
+    $("list").replaceChildren(...(parts.length ? parts : [make("p", "empty", "No function fits. Try another tab or a shorter name.")]));
   };
   const filters = [["Problems", problems], ["All", functions.length], ...STATUSES.map((s) => [s, counts[s]])];
   $("filters").replaceChildren(...filters.filter(([, count]) => count).map(([name, count]) => {
-    const button = make("button", "", `${name} ${count}`);
+    const button = make("button", "", name);
+    button.append(make("span", "", count));
     button.dataset.filter = name;
     button.addEventListener("click", () => { filter = name; paint(); });
     return button;
@@ -217,33 +202,51 @@ function show(names, facts, functions) {
   paint();
 }
 
+async function showExample() {
+  const card = $("example");
+  if (!card.hidden) return;
+  const { functions } = (await readLink(EXAMPLE)).result;
+  card.href = EXAMPLE;
+  card.querySelector("strong").textContent = scoreOf(functions, SCORED);
+  drawBar(card.querySelector(".bar"), card.querySelector(".counts"), countStatuses(functions));
+  card.hidden = false;
+}
+
 async function open() {
-  const [format, number, facts, bits] = location.hash.slice(1).split(".");
-  $("start").hidden = Boolean(format);
+  const hasLink = location.hash.length > 1;
+  $("start").hidden = hasLink;
   $("result").hidden = true;
   $("problem").textContent = "";
-  if (!format) return;
   try {
-    if (format !== "1" || !/^[0-9a-f]{8}$/.test(number) || !bits) throw new Error("This is not a complete finalUNC link. Copy all of it.");
-    const answer = await fetch(`data/${number}.json`);
-    if (!answer.ok) throw new Error("This page does not know the version of finalUNC that made the link. Run the newest finalUNC and share it again.");
-    const names = await answer.json();
-    show(names, decodeText(facts).split("\n"), readFunctions(bits, names));
-    $("result").hidden = false;
+    if (hasLink) {
+      const { names, result } = await readLink(location.hash);
+      show(names, result);
+      $("result").hidden = false;
+      scrollTo(0, 0);
+      return;
+    }
   } catch (problem) {
     $("start").hidden = false;
     $("problem").textContent = problem.message;
   }
+  document.title = "finalUNC result";
+  showExample().catch(() => {});
+}
+
+function copies(button, read) {
+  const label = button.textContent;
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(read());
+    button.textContent = "Copied";
+    setTimeout(() => { button.textContent = label; }, 1500);
+  });
 }
 
 $("paste").addEventListener("input", (event) => {
   const at = event.target.value.indexOf("#");
   if (at >= 0) location.hash = event.target.value.slice(at).trim();
 });
-$("copy-run").addEventListener("click", async () => {
-  await navigator.clipboard.writeText($("run").textContent);
-  $("copy-run").textContent = "Copied";
-  setTimeout(() => { $("copy-run").textContent = "Copy"; }, 1500);
-});
+copies($("copy-run"), () => $("run").textContent);
+copies($("copy-link"), () => location.href);
 addEventListener("hashchange", open);
 open();

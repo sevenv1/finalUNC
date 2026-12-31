@@ -3,58 +3,88 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>finalUNC result</title>
 <meta name="description" content="Every function of a Roblox script executor, tested. Open the link to see what works and what does not.">
 <meta property="og:title" content="finalUNC result">
 <meta property="og:description" content="Every function of a Roblox script executor, tested. Open the link to see what works and what does not.">
 <meta property="og:image" content="https://sevenv1.github.io/finalUNC/preview.png">
-<meta name="theme-color" content="#ffb224">
+<meta name="theme-color" content="#17181a">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <a class="logo" href="./"><img src="logo.svg" alt="finalUNC" height="26"></a>
-  <nav>
-    <a href="https://github.com/sevenv1/finalUNC/blob/main/Documentation/README.md">Docs</a>
-    <a href="https://www.roblox.com/games/91616850510630">Lobby</a>
-    <a href="https://github.com/sevenv1/finalUNC">GitHub</a>
-    <a href="https://discord.gg/nvvkcE4dfQ">Discord</a>
-  </nav>
+  <div>
+    <a class="logo" href="./"><img src="logo.svg" alt="finalUNC" height="26"></a>
+    <nav>
+      <a href="https://github.com/sevenv1/finalUNC/blob/main/Documentation/README.md">Docs</a>
+      <a href="https://www.roblox.com/games/91616850510630">Lobby</a>
+      <a href="https://github.com/sevenv1/finalUNC">GitHub</a>
+      <a href="https://discord.gg/nvvkcE4dfQ">Discord</a>
+    </nav>
+  </div>
 </header>
 
 <main id="start" hidden>
-  <h1>Which functions of your executor really work?</h1>
-  <p>finalUNC calls each one, compares the result with the correct one, and tells you how to fix what is wrong. Run this in your executor:</p>
-  <div class="code"><code id="run">loadstring(game:HttpGet("https://raw.githubusercontent.com/sevenv1/finalUNC/main/finalUNC.luau"))()</code><button id="copy-run">Copy</button></div>
-  <p>Then press <b>Share</b> and <b>Result link</b> in the window. The link opens this page with your result.</p>
-  <label for="paste">Got a link? Paste it here</label>
-  <input id="paste" type="url" placeholder="https://sevenv1.github.io/finalUNC/#1..." autocomplete="off">
-  <p id="problem" role="alert"></p>
+  <div class="intro">
+    <h1>Which functions of your executor really work?</h1>
+    <p>Run this in your executor. It calls each function, compares the result with the correct one, and tells you how to fix what is wrong.</p>
+    <div class="code"><code id="run">loadstring(<wbr>game:HttpGet(<wbr>"https://<wbr>raw.githubusercontent.com/<wbr>sevenv1/<wbr>finalUNC/<wbr>main/<wbr>finalUNC.luau"))()</code></div>
+    <button id="copy-run" class="primary">Copy the script</button>
+    <p>Then press <b>Share</b> and <b>Result link</b> in the window. The link opens this page with your result.</p>
+    <label for="paste">Got a link? Paste it here</label>
+    <input id="paste" type="url" placeholder="https://sevenv1.github.io/finalUNC/#..." autocomplete="off">
+    <p id="problem" role="alert"></p>
+  </div>
+  <a id="example" class="card" hidden>
+    <span class="top"><b>Example result</b> <strong></strong></span>
+    <span class="bar" aria-hidden="true"></span>
+    <span class="counts"></span>
+  </a>
 </main>
 
 <main id="result" hidden>
-  <section class="top">
+  <div class="top">
     <div>
       <h1 id="executor"></h1>
       <p id="about"></p>
     </div>
-    <div class="score"><strong id="score"></strong><span id="mode"></span></div>
-  </section>
-  <dl id="facts"></dl>
-  <div id="bar" aria-hidden="true"></div>
-  <p id="partial" class="note" hidden></p>
-  <div class="tools">
-    <div id="filters" role="group" aria-label="Filter"></div>
-    <input id="search" type="search" placeholder="Search functions" aria-label="Search functions">
+    <p class="score"><strong id="score"></strong><span id="mode"></span></p>
   </div>
-  <div id="list"></div>
-  <p class="note">This page reads everything from the link, and nothing is uploaded. Anyone can write such a link, so it is not a proof. If a score matters, ask for the full report or run the test yourself.</p>
+  <div id="bar" class="bar" aria-hidden="true"></div>
+  <div class="under">
+    <p id="counts" class="counts"></p>
+    <div class="actions">
+      <button id="copy-link">Copy link</button>
+      <a class="primary" href="./">Test your executor</a>
+    </div>
+  </div>
+  <p id="partial" hidden></p>
+  <dl id="facts"></dl>
+  <div class="columns">
+    <div>
+      <div class="tools">
+        <div id="filters" role="group" aria-label="Filter"></div>
+        <input id="search" type="search" placeholder="Search functions" aria-label="Search functions">
+      </div>
+      <div id="list"></div>
+    </div>
+    <aside>
+      <img src="avatar.svg" alt="" width="36" height="36">
+      <div>
+        <p class="who">finalUNC</p>
+        <p class="bubble">Heads up: finalUNC is open source, so anyone can make a link like this by hand. If a score matters to you, ask for the full report or run the test yourself.</p>
+        <a href="https://github.com/sevenv1/finalUNC/blob/main/Documentation/Guide.md#how-the-score-works">How the score works</a>
+      </div>
+    </aside>
+  </div>
 </main>
 
-<noscript><p class="note">This page needs JavaScript, because the result is in the link and not on a server.</p></noscript>
+<noscript><p>This page needs JavaScript, because the result is in the link and not on a server.</p></noscript>
+<script src="unpack.js" defer></script>
 <script src="app.js" defer></script>
 </body>
 </html>
